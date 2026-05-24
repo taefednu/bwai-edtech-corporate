@@ -7,7 +7,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary';
 }
 
-export default function Button({ children, className = '', variant: _variant = 'primary', ...props }: ButtonProps) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export default function Button({ children, className = '', variant, ...props }: ButtonProps) {
   return (
     <button
       {...props}
