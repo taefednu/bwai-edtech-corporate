@@ -1,0 +1,66 @@
+{
+  "welcome": {
+    "greeting": "Assalomu alaykum, {name}.",
+    "subtitle": "Kecha {count} ta xato yuz berdi.",
+    "cta": "Ko'rib chiqamizmi?",
+    "button": "Tahlilni boshlash"
+  },
+  "review": {
+    "title": "Xatolarni tahlil qilish",
+    "mistake": "Xato",
+    "what_went_wrong": "Nima noto'g'ri bo'ldi",
+    "how_tops_do_it": "Top xodimlar qanday qiladi",
+    "world_practice": "Jahon amaliyoti",
+    "start_practice": "Mashqga o'tish",
+    "has_questions": "Savollar bormi",
+    "next": "Keyingisi",
+    "ask_ai": "AI dan so'rash",
+    "ask_ai_placeholder": "AI dan so'rash...",
+    "hover_hint": "Belgilangan matnni ko'rsatish uchun ustiga boring",
+    "types": {
+      "objection_handling": "E'tirozlar",
+      "closing": "Yopish",
+      "rapport": "Aloqa",
+      "product_knowledge": "Mahsulot"
+    },
+    "severity": {
+      "high": "Kritik",
+      "medium": "Muhim",
+      "low": "Tavsiya"
+    }
+  },
+  "practice": {
+    "title": "Mashq",
+    "subtitle": "AI mijoz rad etgan vaziyatni takrorlaydi",
+    "placeholder": "Javobingiz...",
+    "send": "Yuborish",
+    "resolved": "Ajoyib! Siz vaziyatni hal qildingiz"
+  },
+  "summary": {
+    "title": "Natijalar",
+    "skills": {
+      "objectionHandling": "E'tirozlar bilan ishlash",
+      "rapport": "Aloqa o'rnatish",
+      "closing": "Bitimni yopish"
+    },
+    "improvement": "Nima yaxshilandi",
+    "daily_tip": "Bugungi maslahat",
+    "done": "Ishga tayyor"
+  },
+  "manager": {
+    "dashboard": "Jamoa",
+    "signals": {
+      "growing": "O'smoqda",
+      "stagnating": "Stagnatsiya",
+      "needs_attention": "Suhbat kerak"
+    }
+  },
+  "nav": {
+    "review": "Tahlil",
+    "practice": "Mashq",
+    "history": "Tarix",
+    "dashboard": "Boshqaruv paneli",
+    "settings": "Sozlamalar",
+    "streak_suffix": "kun"
+  }
+}

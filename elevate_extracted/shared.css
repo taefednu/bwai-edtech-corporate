@@ -1,0 +1,102 @@
+/* ============== Shared component styles ============== */
+
+/* KPI icon swatch */
+.kpi-icon {
+  width: 22px; height: 22px;
+  border-radius: 6px;
+  display: inline-grid; place-items: center;
+  background: var(--surface-2);
+}
+.kpi-icon.accent { background: var(--accent-soft); color: var(--accent); }
+.kpi-icon.success { background: var(--success-soft); color: var(--success); }
+.kpi-icon.warning { background: var(--warning-soft); color: var(--warning); }
+.kpi-icon.error { background: var(--error-soft); color: var(--error); }
+
+/* Mood meter */
+.mood {
+  display: flex; flex-direction: column;
+  gap: 6px;
+}
+.mood-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+}
+.mood-label { font-size: 12.5px; color: var(--text-2); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.mood-current { font-size: 14px; font-weight: 700; }
+.mood-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.mood-grad {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, #FCA5A5 0%, #FDE68A 40%, #A5B4FC 70%, #6EE7B7 100%);
+  opacity: 0.6;
+}
+.mood-marker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: left 0.6s var(--ease);
+}
+.mood-dot {
+  display: block;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+}
+.mood-scale {
+  display: flex; justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-4);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0 2px;
+}
+
+/* Score chip used in real-time analysis */
+.score-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.score-chip svg { width: 12px; height: 12px; }
+
+/* Toast host */
+.toast-host {
+  position: fixed;
+  bottom: 28px;
+  right: 28px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.toast {
+  background: var(--text);
+  color: #fff;
+  padding: 14px 18px 14px 16px;
+  border-radius: var(--r-3);
+  font-size: 14.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: var(--shadow-5);
+  animation: toastIn 0.3s var(--ease);
+  max-width: 380px;
+  pointer-events: auto;
+}
+.toast svg { flex-shrink: 0; color: #94A3B8; }
+.toast-success { background: var(--success-strong); }
+.toast-success svg { color: #34D399; }
+.toast-warn { background: var(--warning-strong); }
+.toast-warn svg { color: #FB923C; }
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}

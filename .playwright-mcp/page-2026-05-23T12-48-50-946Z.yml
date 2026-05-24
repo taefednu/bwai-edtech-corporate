@@ -1,0 +1,7 @@
+- generic [active] [ref=e1]:
+  - alert [ref=e2]
+  - generic [ref=e6]:
+    - paragraph [ref=e8]: Ассалому алайкум, Дилноза Юсупова.
+    - paragraph [ref=e9]: Вчера было 3 момента которые стоили вам сделки.
+    - paragraph [ref=e11]: Разберём?
+    - button "Начать разбор" [ref=e13] [cursor=pointer]

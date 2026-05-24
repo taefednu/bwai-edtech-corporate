@@ -1,0 +1,66 @@
+{
+  "welcome": {
+    "greeting": "Здравствуйте, {name}.",
+    "subtitle": "Вчера было {count} момента которые стоили вам сделки.",
+    "cta": "Разберём?",
+    "button": "Начать разбор"
+  },
+  "review": {
+    "title": "Разбор ошибок",
+    "mistake": "Ошибка",
+    "what_went_wrong": "Что пошло не так",
+    "how_tops_do_it": "Как делают топ-сотрудники",
+    "world_practice": "Мировая практика",
+    "start_practice": "Перейти к практике",
+    "has_questions": "Есть вопросы",
+    "next": "Далее",
+    "ask_ai": "Спросить AI",
+    "ask_ai_placeholder": "Спросить AI...",
+    "hover_hint": "Наведите на выделенный текст, чтобы узнать, что пошло не так",
+    "types": {
+      "objection_handling": "Возражения",
+      "closing": "Закрытие",
+      "rapport": "Контакт",
+      "product_knowledge": "Продукт"
+    },
+    "severity": {
+      "high": "Критично",
+      "medium": "Важно",
+      "low": "Рекомендация"
+    }
+  },
+  "practice": {
+    "title": "Практика",
+    "subtitle": "AI воспроизводит ситуацию где вы потеряли клиента",
+    "placeholder": "Ваш ответ...",
+    "send": "Отправить",
+    "resolved": "Отлично! Вы справились с ситуацией"
+  },
+  "summary": {
+    "title": "Результаты",
+    "skills": {
+      "objectionHandling": "Работа с возражениями",
+      "rapport": "Установление контакта",
+      "closing": "Закрытие сделки"
+    },
+    "improvement": "Что улучшилось",
+    "daily_tip": "Совет на сегодня",
+    "done": "Готово к работе"
+  },
+  "manager": {
+    "dashboard": "Команда",
+    "signals": {
+      "growing": "Растёт",
+      "stagnating": "Стагнирует",
+      "needs_attention": "Нужен разговор"
+    }
+  },
+  "nav": {
+    "review": "Разбор",
+    "practice": "Практика",
+    "history": "История",
+    "dashboard": "Дашборд",
+    "settings": "Настройки",
+    "streak_suffix": "дней"
+  }
+}
