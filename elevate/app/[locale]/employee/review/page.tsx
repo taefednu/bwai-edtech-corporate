@@ -1,409 +1,433 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
-import { useParams, useRouter } from 'next/navigation'
-import { useTranslations } from 'next-intl'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, ArrowUp, Sparkles } from 'lucide-react'
-import Badge from '@/components/ui/Badge'
-import ChatBubble from '@/components/ui/ChatBubble'
-import { GlowCard } from '@/components/ui/spotlight-card'
-import { DynamicIslandTOC } from '@/components/ui/dynamic-island-toc'
-import { mockEmployee, mockMistakes, mockAiReviewChat } from '@/lib/mock-data'
-import type { MockChatMessage, MockMistake } from '@/lib/mock-data'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useRouter, useParams } from 'next/navigation'
+import { Icon, PEOPLE, Avatar } from '@/lib/icons'
 
-type Step = 'cards' | 'theory'
-
-const glowByColor: Record<string, 'red' | 'orange' | 'blue'> = {
-  high: 'red',
-  medium: 'orange',
-  low: 'blue',
+interface Moment {
+  time: string; sev: string; sevColor: string; title: string
+  sub: string; whatHappened: string; whatToDo: string; probability: number
 }
 
-const severityBadge: Record<string, 'error' | 'warning' | 'default'> = {
-  high: 'error',
-  medium: 'warning',
-  low: 'default',
+interface Annotation {
+  moment: number; kind: 'critical' | 'missed'
+  title: string; note: string; probability?: number
 }
 
-const accentColor: Record<string, string> = {
-  high: '#EF4444',
-  medium: '#F59E0B',
-  low: '#4F46E5',
+interface ChatMsg { role: 'user' | 'ai'; text?: string; time?: string; kind?: 'reply' | 'thinking' }
+
+const moments: Moment[] = [
+  { time: '09:12', sev: 'Критичный', sevColor: 'red', title: 'Возражение по карте Humo', sub: 'Клиент дал понять, что карта ему не нужна, а вы не смогли это изменить.', whatHappened: 'Клиент не увидел ценности карты для себя и решил, что она ему не нужна.', whatToDo: 'Выяснить потребность клиента и показать ценность карты под неё.', probability: -47 },
+  { time: '10:03', sev: 'Средний', sevColor: 'yellow', title: 'Пропущенный сигнал интереса', sub: 'Клиент спросил про карту, но вы не развили тему и вернулись к своему вопросу.', whatHappened: 'Вы услышали вопрос клиента, но ответили формально, не превратив его в диалог.', whatToDo: 'Подхватить вопрос клиента и уточнить, почему это важно для него.', probability: -18 },
+  { time: '11:18', sev: 'Средний', sevColor: 'yellow', title: 'Слабое закрытие диалога', sub: 'Разговор закончился без чёткого следующего шага — клиент не получил причины вернуться.', whatHappened: 'Вы закрыли диалог фразой «хорошо, спасибо», не договорившись о следующем контакте.', whatToDo: 'Договориться о конкретном следующем шаге — звонок, встреча, отправление предложения.', probability: -24 },
+]
+
+const markers = [
+  { pos: 0.18, sev: 'red', label: 'Возражение' },
+  { pos: 0.46, sev: 'yellow', label: 'Сигнал интереса' },
+  { pos: 0.83, sev: 'yellow', label: 'Закрытие' },
+]
+
+const popularQuestions = ['Что надо было сказать?', 'Как отвечают топ-продавцы?', 'Покажи пример диалога', 'Давай короткую версию']
+
+const lineAnnotations: Record<number, Annotation> = {
+  0: { moment: 0, kind: 'missed', title: 'Слабая подача', note: 'Предложили продукт сразу, без выяснения потребности.' },
+  1: { moment: 0, kind: 'critical', title: 'Здесь сделка ушла', note: 'Клиент закрылся, потому что не увидел ценности.', probability: -47 },
+  2: { moment: 0, kind: 'critical', title: 'Согласие на отказ', note: 'Согласились с отказом и не вернули диалог.' },
+  3: { moment: 2, kind: 'missed', title: 'Нет следующего шага', note: 'Не договорились ни о звонке, ни о встрече.' },
 }
 
-const ease = [0.4, 0, 0.2, 1] as const
+function fmt(sec: number) {
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60)
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
 
-function ScriptWithTooltip({ mistake }: { mistake: MockMistake }) {
-  const [isHovered, setIsHovered] = useState(false)
-  const { scriptFragment, highlightText, description } = mistake
-  const idx = scriptFragment.indexOf(highlightText)
-  const before = idx >= 0 ? scriptFragment.slice(0, idx) : scriptFragment
-  const after = idx >= 0 ? scriptFragment.slice(idx + highlightText.length) : ''
-  const hasHighlight = idx >= 0
-
+function DialogueMsg({ idx, hovered, setHovered, person, time, mine = false, children, showAnalysis = false }: {
+  idx: number; hovered: number | null; setHovered: (n: number | null) => void
+  person: { name: string; short?: string; hue: number }; time: string
+  mine?: boolean; children: React.ReactNode; showAnalysis?: boolean
+}) {
+  const ann = lineAnnotations[idx]
+  const isHovered = hovered === idx
+  const hasAnn = !!ann
   return (
-    <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
-      {before}
-      {hasHighlight && (
-        <span className="relative inline">
-          <span
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            className="px-1 rounded cursor-default transition-colors duration-150"
-            style={{ color: '#EF4444', background: '#FEF2F2' }}
-          >
-            {highlightText}
-          </span>
-          <AnimatePresence>
-            {isHovered && (
-              <motion.div
-                initial={{ opacity: 0, y: 4, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                transition={{ duration: 0.15, ease }}
-                className="absolute left-0 top-full mt-2 z-50 bg-white px-4 py-3 text-sm text-slate-700 leading-relaxed pointer-events-none"
-                style={{
-                  width: '280px',
-                  boxShadow: '0 8px 32px rgba(0,0,0,0.14)',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '16px',
-                }}
-              >
-                {description}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </span>
+    <div
+      className={`msg-row${hasAnn ? ` annotated ${ann.kind}` : ''}${isHovered ? ' hovered' : ''}`}
+      onMouseEnter={() => setHovered(idx)}
+      onMouseLeave={() => setHovered(null)}
+    >
+      {hasAnn && (
+        <div className={`line-indicator ${ann.kind}`}>
+          {ann.kind === 'critical' ? <Icon.AlertCircle /> : <Icon.Lightbulb />}
+        </div>
       )}
-      {after}
-    </p>
+      <Avatar name={person.name} hue={person.hue} />
+      <div className="msg-body">
+        <div className="msg-head">
+          <span className="msg-name">{person.short || person.name}</span>
+          <span className="msg-time">{time}</span>
+          {hasAnn && <span className={`line-pill ${ann.kind}`}>{ann.title}</span>}
+        </div>
+        <div className={`msg-bubble${mine ? ' msg-mine' : ''}${hasAnn ? ` bubble-${ann.kind}` : ''}`}>{children}</div>
+        {hasAnn && (
+          <div className="line-ann">
+            <span>{ann.note}</span>
+            {ann.probability && <span className="line-ann-prob">{ann.probability}%</span>}
+          </div>
+        )}
+      </div>
+      {showAnalysis && (
+        <div className="ai-analysis">
+          <div className="ai-analysis-head">
+            <span className="ai-analysis-icon"><Icon.Brain style={{ color: '#EF4444' }} /></span>
+            <span className="ai-analysis-title">AI-анализ</span>
+          </div>
+          <div className="ai-analysis-body">
+            <p>Здесь клиент дал сигнал потери интереса. Вы начали с предложения продукта, а не с понимания его потребности.</p>
+            <p>Вероятность сделки снизилась на <span className="red-strong">47%</span>.</p>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
-function MistakeCard({ mistake, index }: { mistake: MockMistake; index: number }) {
-  const t = useTranslations('review')
-  const typeKey = `types.${mistake.type}` as
-    | 'types.objection_handling'
-    | 'types.closing'
-    | 'types.rapport'
-    | 'types.product_knowledge'
-  const severityKey = `severity.${mistake.severity}` as
-    | 'severity.high'
-    | 'severity.medium'
-    | 'severity.low'
-
-  const num = String(index + 1).padStart(2, '0')
-
+function LessonItem({ title, kicker, children, defaultOpen = false, icon }: {
+  title: string; kicker: string; children?: React.ReactNode; defaultOpen?: boolean; icon: React.ReactNode
+}) {
+  const [open, setOpen] = useState(!!defaultOpen)
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay: index * 0.1, ease }}
-    >
-      <GlowCard glowColor={glowByColor[mistake.severity]} customSize className="flex flex-col">
-        <div className="flex flex-col relative z-10">
-          {/* Severity accent + card number */}
-          <div className="flex items-center justify-between mb-4">
-            <div
-              className="h-[3px] rounded-full"
-              style={{ width: '32px', background: accentColor[mistake.severity] }}
-            />
-            <span
-              className="text-xs font-mono font-semibold tabular-nums"
-              style={{ color: '#CBD5E1' }}
-            >
-              {num}/{mockMistakes.length}
-            </span>
-          </div>
+    <div className={`lesson${open ? ' open' : ''}`}>
+      <button className="lesson-head" onClick={() => setOpen((o) => !o)}>
+        <span className="lesson-icon">{icon}</span>
+        <span className="lesson-text">
+          <span className="lesson-title">{title}</span>
+          <span className="lesson-kicker">{kicker}</span>
+        </span>
+        <span className="lesson-chev">{open ? <Icon.ChevronUp /> : <Icon.ChevronDown />}</span>
+      </button>
+      {open && <div className="lesson-body fade-up">{children}</div>}
+    </div>
+  )
+}
 
-          {/* Badges */}
-          <div className="flex items-center gap-2 mb-4">
-            <Badge variant="info">{t(typeKey)}</Badge>
-            <Badge variant={severityBadge[mistake.severity]}>{t(severityKey)}</Badge>
-          </div>
-
-          {/* Script fragment */}
-          <p
-            className="text-[10px] font-semibold uppercase tracking-wider mb-2"
-            style={{ color: '#94A3B8' }}
-          >
-            {t('mistake')}
-          </p>
-          <ScriptWithTooltip mistake={mistake} />
-        </div>
-      </GlowCard>
-    </motion.div>
+function Segmented({ value, onChange, options }: {
+  value: string; onChange: (v: string) => void
+  options: { value: string; label: string; icon?: React.ReactNode }[]
+}) {
+  return (
+    <div className="segmented">
+      {options.map((opt) => (
+        <button key={opt.value} className={value === opt.value ? 'on' : ''} onClick={() => onChange(opt.value)}>
+          {opt.icon}{opt.label}
+        </button>
+      ))}
+    </div>
   )
 }
 
 export default function ReviewPage() {
-  const params = useParams()
   const router = useRouter()
+  const params = useParams()
   const locale = params.locale as string
-  const t = useTranslations('review')
 
-  const [step, setStep] = useState<Step>('cards')
-  const [showChat, setShowChat] = useState(false)
-  const [chatMessages, setChatMessages] = useState<MockChatMessage[]>(mockAiReviewChat)
-  const [inputValue, setInputValue] = useState('')
-  const chatEndRef = useRef<HTMLDivElement>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [activeMoment, setActiveMoment] = useState(0)
+  const [aiPanelOpen, setAiPanelOpen] = useState(true)
+  const [qInput, setQInput] = useState('')
+  const [reaction, setReaction] = useState<'up' | 'down' | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [progress, setProgress] = useState(0.62)
+  const [speed, setSpeed] = useState(1)
+  const [showAlt, setShowAlt] = useState(false)
+  const [hoveredMsg, setHoveredMsg] = useState<number | null>(null)
+  const [chatHistory, setChatHistory] = useState<ChatMsg[]>([
+    { role: 'user', text: 'А если клиент реально не хочет вторую карту?', time: '09:17' },
+    { role: 'ai', kind: 'reply' },
+  ])
+
+  const m = moments[activeMoment]
+  const isLast = activeMoment === moments.length - 1
+
+  const goNext = useCallback(() => {
+    if (isLast) { router.push(`/${locale}/employee/practice`) }
+    else { setActiveMoment((i) => i + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  }, [isLast, locale, router])
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [chatMessages])
+    const handler = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return
+      if (e.key === 'ArrowRight') goNext()
+      if (e.key === 'ArrowLeft' && activeMoment > 0) setActiveMoment((i) => i - 1)
+      if (e.key === 'Escape' && aiPanelOpen) setAiPanelOpen(false)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [activeMoment, aiPanelOpen, goNext])
 
-  const handleSend = () => {
-    const content = inputValue.trim()
-    if (!content) return
-    setChatMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', content }])
-    setInputValue('')
-    if (textareaRef.current) textareaRef.current.style.height = 'auto'
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend() }
-  }
-
-  const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInputValue(e.target.value)
-    const ta = e.target
-    ta.style.height = 'auto'
-    ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`
+  const sendQuestion = (q: string) => {
+    if (!q.trim()) return
+    setChatHistory((prev) => [...prev, { role: 'user', text: q, time: '09:18' }, { role: 'ai', kind: 'thinking' }])
+    setQInput('')
   }
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#FAFAFA' }}>
-      <div className="flex-1 flex flex-col min-h-0">
-        <AnimatePresence mode="wait">
-          {step === 'cards' ? (
-            <motion.div
-              key="cards"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0, transition: { duration: 0.3, ease } }}
-              exit={{ opacity: 0, x: -20, transition: { duration: 0.2, ease } }}
-              className="flex-1 flex flex-col min-h-0"
-            >
-              <header className="px-8 pt-10 pb-6 flex-shrink-0 text-center">
-                <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: '#94A3B8' }}>
-                  {mockEmployee.name}
-                </p>
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-3">
-                  {t('title')}
-                </h1>
-                <div className="flex items-center justify-center gap-2">
-                  {mockMistakes.map((m) => (
-                    <div
-                      key={m.id}
-                      className="h-1.5 rounded-full"
-                      style={{
-                        width: '20px',
-                        background: accentColor[m.severity],
-                        opacity: 0.7,
-                      }}
-                    />
-                  ))}
-                </div>
-              </header>
-
-              <div className="flex-1 overflow-y-auto">
-                <div className="min-h-full flex flex-col items-center justify-center px-8 py-6 gap-6">
-                  <div className="grid grid-cols-3 gap-5 w-full items-start">
-                    {mockMistakes.map((mistake, i) => (
-                      <MistakeCard key={mistake.id} mistake={mistake} index={i} />
-                    ))}
-                  </div>
-                  <p className="text-xs text-slate-400 text-center">
-                    {t('hover_hint')}
-                  </p>
-                </div>
-              </div>
-
-              <footer
-                className="flex-shrink-0 px-6 py-4 flex items-center justify-between"
-                style={{ borderTop: '1px solid #E2E8F0', background: '#FAFAFA' }}
+    <div className="s1-wrap" key={activeMoment}>
+      <div className="s1-progress-strip">
+        <div className="s1-prog-inner">
+          <span className="s1-prog-eyebrow">Разбор вчерашнего дня</span>
+          <div className="s1-prog-segs">
+            {moments.map((mm, i) => (
+              <button
+                key={i}
+                className={`s1-prog-seg${i === activeMoment ? ' on' : i < activeMoment ? ' done' : ''}`}
+                onClick={() => setActiveMoment(i)}
               >
-                <button
-                  onClick={() => setShowChat(true)}
-                  className="text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors duration-150 cursor-pointer"
-                >
-                  {t('has_questions')}
-                </button>
-                <button
-                  onClick={() => setStep('theory')}
-                  className="px-6 py-2.5 text-sm font-semibold rounded-xl cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
-                >
-                  {t('next')} →
-                </button>
-              </footer>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="theory"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0, transition: { duration: 0.3, ease } }}
-              exit={{ opacity: 0, x: -20, transition: { duration: 0.2, ease } }}
-              className="flex-1 flex flex-col min-h-0"
-            >
-              <div className="flex-1 overflow-y-auto">
-                <DynamicIslandTOC selector="[data-toc]">
-                  <div className="px-8 py-12 pb-32">
-                    <div className="max-w-2xl mx-auto space-y-10">
-                      <motion.section
-                        data-toc
-                        data-toc-title={t('what_went_wrong')}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: 0, ease }}
-                        className="pb-8"
-                        style={{ borderBottom: '1px solid #E2E8F0' }}
-                      >
-                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
-                          {t('what_went_wrong')}
-                        </p>
-                        <p className="text-sm text-slate-700 leading-relaxed">
-                          {mockMistakes[0].whatWentWrong}
-                        </p>
-                      </motion.section>
-
-                      <motion.section
-                        data-toc
-                        data-toc-title={t('how_tops_do_it')}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: 0.08, ease }}
-                        className="pb-8"
-                        style={{ borderBottom: '1px solid #E2E8F0' }}
-                      >
-                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
-                          {t('how_tops_do_it')}
-                        </p>
-                        <p className="text-sm text-slate-700 leading-relaxed">
-                          {mockMistakes[0].topPractice}
-                        </p>
-                      </motion.section>
-
-                      <motion.section
-                        data-toc
-                        data-toc-title={t('world_practice')}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: 0.16, ease }}
-                      >
-                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
-                          {t('world_practice')}
-                        </p>
-                        <blockquote
-                          className="pl-5 py-1"
-                          style={{ borderLeft: '3px solid #4F46E5' }}
-                        >
-                          <p className="text-sm leading-relaxed font-medium" style={{ color: '#1e1b4b' }}>
-                            {mockMistakes[0].worldPractice}
-                          </p>
-                        </blockquote>
-                      </motion.section>
-                    </div>
-                  </div>
-                </DynamicIslandTOC>
-              </div>
-
-              <footer
-                className="flex-shrink-0 px-6 py-4 flex items-center justify-between bg-white"
-                style={{ borderTop: '1px solid #E2E8F0' }}
-              >
-                <button
-                  onClick={() => setShowChat(true)}
-                  className="text-sm font-medium text-slate-500 hover:text-slate-700 transition-colors duration-150 cursor-pointer"
-                >
-                  {t('has_questions')}
-                </button>
-                <button
-                  onClick={() => router.push(`/${locale}/employee/practice`)}
-                  className="px-6 py-2.5 text-sm font-semibold rounded-xl cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
-                >
-                  {t('start_practice')} →
-                </button>
-              </footer>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                <span className={`s1-prog-seg-dot ${mm.sevColor}`}/>
+                <span className="s1-prog-seg-text">
+                  <span className="s1-prog-seg-time">{mm.time}</span>
+                  <span className="s1-prog-seg-title">{mm.title}</span>
+                </span>
+                {i < activeMoment && <Icon.Check style={{ color: 'var(--success)' }}/>}
+              </button>
+            ))}
+          </div>
+          <span className="s1-prog-counter">{activeMoment + 1} / {moments.length}</span>
+        </div>
       </div>
 
-      {/* Chat sidebar */}
-      <AnimatePresence>
-        {showChat && (
-          <motion.aside
-            initial={{ x: 340, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 340, opacity: 0 }}
-            transition={{ duration: 0.28, ease }}
-            className="w-80 h-screen flex flex-col flex-shrink-0 sticky top-0 bg-white"
-            style={{ borderLeft: '1px solid #E2E8F0' }}
-          >
-            <div
-              className="px-4 py-3 flex items-center gap-3 flex-shrink-0"
-              style={{ borderBottom: '1px solid #E2E8F0' }}
-            >
-              <div
-                className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-                style={{ background: '#EEF2FF' }}
-              >
-                <Sparkles size={14} style={{ color: '#4F46E5' }} />
+      <div className="s1-grid" data-ai-open={aiPanelOpen ? 'true' : 'false'}>
+        <main className="s1-main">
+          <header className="s1-mainhead fade-up">
+            <div className="s1-mainhead-top">
+              <div className={`badge badge-${m.sevColor}`}>
+                <Icon.Heart /> {m.sev === 'Критичный' ? 'Критичный момент' : m.sev + ' момент'}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-slate-900">{t('ask_ai')}</p>
-                <p className="text-xs font-medium" style={{ color: '#10B981' }}>● Онлайн</p>
+              <div className="s1-mainhead-right">
+                {!aiPanelOpen && (
+                  <button className="ai-reopen-inline" onClick={() => setAiPanelOpen(true)}>
+                    <span className="ai-reopen-dot"><Icon.Brain style={{ color: '#4F46E5' }} /></span>
+                    Открыть AI-тренера
+                  </button>
+                )}
               </div>
-              <button
-                onClick={() => setShowChat(false)}
-                className="text-slate-400 hover:text-slate-600 transition-colors duration-150 cursor-pointer flex-shrink-0"
-                aria-label="Закрыть"
-              >
-                <X size={16} />
+            </div>
+            <h1 className="s1-title">{m.title}<span className="s1-time">{m.time}</span></h1>
+            <p className="s1-sub">{m.sub}</p>
+            <div className="s1-meta-row">
+              <span className="s1-meta-item"><Icon.Target style={{ color: 'var(--error)' }}/> Вероятность сделки: <b className="s1-prob">{m.probability}%</b></span>
+              <span className="s1-meta-item"><Icon.Clock style={{ color: 'var(--text-3)' }}/> Длительность 1:24</span>
+              <span className="s1-meta-item"><Icon.Users style={{ color: 'var(--text-3)' }}/> Отделение №14</span>
+            </div>
+          </header>
+
+          <section className="dialogue card fade-up" style={{ animationDelay: '0.1s' }}>
+            <div className="dialogue-head">
+              <div className="dialogue-meta">
+                <span>Отделение №14, ул. Амира Темура</span>
+                <span className="dot-sep">•</span><span>Очный разговор</span>
+                <span className="dot-sep">•</span><span>Запись 01:24</span>
+              </div>
+              <span className="dialogue-hint">Наведите на реплики, чтобы увидеть разбор</span>
+            </div>
+            <div className="msgs">
+              <DialogueMsg idx={0} hovered={hoveredMsg} setHovered={setHoveredMsg} person={PEOPLE.dilnoza} time="09:11" mine>
+                Могу предложить вам нашу карту Humo — она бесплатная и подходит для всех основных операций.
+              </DialogueMsg>
+              <DialogueMsg idx={1} hovered={hoveredMsg} setHovered={setHoveredMsg} person={PEOPLE.client} time="09:12" showAnalysis>
+                Ну тогда ладно, понятно...
+              </DialogueMsg>
+              <DialogueMsg idx={2} hovered={hoveredMsg} setHovered={setHoveredMsg} person={PEOPLE.dilnoza} time="09:13" mine>
+                Хорошо, как будете готовы — обращайтесь.
+              </DialogueMsg>
+              <DialogueMsg idx={3} hovered={hoveredMsg} setHovered={setHoveredMsg} person={PEOPLE.client} time="09:13">
+                Хорошо, спасибо.
+              </DialogueMsg>
+              <div className="convo-end"><span className="convo-end-dot"/>&nbsp;Разговор завершён</div>
+            </div>
+            <div className="player">
+              <button className="player-btn" onClick={() => setPlaying((p) => !p)}>
+                {playing ? <Icon.Pause /> : <Icon.Play />}
               </button>
+              <div className="player-track" onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setProgress(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
+              }}>
+                <div className="player-fill" style={{ width: (progress * 100) + '%' }}>
+                  <span className="player-thumb"/>
+                </div>
+                {markers.map((mk, i) => (
+                  <button
+                    key={i}
+                    className={`player-marker ${mk.sev}${activeMoment === i ? ' active' : ''}`}
+                    style={{ left: mk.pos * 100 + '%' }}
+                    onClick={(e) => { e.stopPropagation(); setProgress(mk.pos); setActiveMoment(i) }}
+                    title={mk.label}
+                  >
+                    <span className="player-marker-bubble">{mk.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="player-time">{fmt(progress * 84)} <span>/ 01:24</span></div>
+              <button className="speed" onClick={() => {
+                const speeds = [1, 1.25, 1.5, 2, 0.75]
+                setSpeed((s) => speeds[(speeds.indexOf(s) + 1) % speeds.length])
+              }}>{speed}x <Icon.ChevronDown /></button>
             </div>
+          </section>
 
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3" style={{ background: '#F8FAFC' }}>
-              {chatMessages.map((msg) => (
-                <ChatBubble key={msg.id} role={msg.role} content={msg.content} />
-              ))}
-              <div ref={chatEndRef} />
-            </div>
-
-            <div className="px-3 py-3 flex-shrink-0 bg-white" style={{ borderTop: '1px solid #E2E8F0' }}>
-              <div
-                className="flex items-end gap-2 px-3 py-2.5"
-                style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '14px' }}
-              >
-                <textarea
-                  ref={textareaRef}
-                  value={inputValue}
-                  onChange={handleInput}
-                  onKeyDown={handleKeyDown}
-                  placeholder={t('ask_ai_placeholder')}
-                  rows={1}
-                  className="flex-1 text-sm bg-transparent text-slate-800 placeholder:text-slate-400 outline-none resize-none min-w-0 leading-relaxed py-0.5"
-                  style={{ maxHeight: '120px' }}
-                />
-                <motion.button
-                  onClick={handleSend}
-                  disabled={!inputValue.trim()}
-                  whileTap={inputValue.trim() ? { scale: 0.88 } : {}}
-                  className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer disabled:cursor-default"
-                  style={{
-                    background: inputValue.trim() ? '#4F46E5' : '#E2E8F0',
-                    transition: 'background 0.15s ease',
-                  }}
-                  aria-label="Отправить"
-                >
-                  <ArrowUp size={14} style={{ color: inputValue.trim() ? '#ffffff' : '#94A3B8' }} />
-                </motion.button>
+          <section className="alt-section fade-up" style={{ animationDelay: '0.15s' }}>
+            <header className="alt-head">
+              <div>
+                <div className="alt-eyebrow">Как мог бы развиваться диалог</div>
+                <h3 className="alt-title">Сравните два сценария</h3>
+              </div>
+              <Segmented
+                value={showAlt ? 'alt' : 'real'}
+                onChange={(v) => setShowAlt(v === 'alt')}
+                options={[
+                  { value: 'real', label: 'Как было', icon: <Icon.X /> },
+                  { value: 'alt', label: 'Как могло', icon: <Icon.Sparkle /> },
+                ]}
+              />
+            </header>
+            <div className="alt-card-row">
+              <div className={`alt-card${!showAlt ? ' fade-in-active' : ''}`}>
+                {!showAlt ? (
+                  <>
+                    <div className="alt-card-head bad"><span className="alt-pill bad">Реальный сценарий</span><span className="alt-result">−47% к сделке</span></div>
+                    <div className="alt-bubble bad">«Хорошо, как будете готовы — обращайтесь.»</div>
+                    <div className="alt-explain">Согласились с отказом без попытки понять причину. Клиент ушёл, не получив ценности.</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="alt-card-head good"><span className="alt-pill good">Альтернативный сценарий</span><span className="alt-result">+34% к сделке</span></div>
+                    <div className="alt-bubble good">«Понимаю. Подскажите, а для каких операций вы чаще всего используете свою карту? Возможно, наша поможет вам сэкономить.»</div>
+                    <div className="alt-explain">Открытый вопрос про текущую ситуацию клиента. По данным команды это поднимает конверсию на треть.</div>
+                  </>
+                )}
+                <div className="alt-techniques">
+                  <span className="alt-tech-eyebrow">Используется техника</span>
+                  <div className="alt-tech-chips">
+                    {(showAlt ? ['Открытый вопрос', 'Потребность', 'Ценность'] : ['Прощальная фраза', 'Согласие с отказом']).map((t) => (
+                      <span key={t} className={`chip ${showAlt ? 'chip-good' : 'chip-bad'}`}>{t}</span>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
-          </motion.aside>
+          </section>
+
+          <section className="info-row fade-up" style={{ animationDelay: '0.2s' }}>
+            <div className="info-card">
+              <div className="info-icon"><Icon.Lightbulb /></div>
+              <div><div className="info-title">Что произошло</div><div className="info-body">{m.whatHappened}</div></div>
+            </div>
+            <div className="info-card">
+              <div className="info-icon" style={{ color: '#10B981', background: 'var(--success-soft)' }}><Icon.Target /></div>
+              <div><div className="info-title" style={{ color: 'var(--success-strong)' }}>Что нужно было сделать</div><div className="info-body">{m.whatToDo}</div></div>
+            </div>
+          </section>
+
+          <section className="lesson-list fade-up" style={{ animationDelay: '0.25s' }}>
+            <LessonItem title="Почему это стоило сделки" kicker="Анализ потерянной возможности" defaultOpen icon={<Icon.Flag />}>
+              <p>В этой точке у клиента ещё был интерес. Но фраза «Ну тогда ладно» — это не отказ, а <b>сигнал, что он не понял, зачем ему это</b>.</p>
+              <ul>
+                <li>Вы потеряли возможность задать уточняющий вопрос.</li>
+                <li>Закрыли разговор согласием — клиент не получил причины вернуться.</li>
+                <li>По нашей статистике из 100 таких диалогов 73 заканчиваются продажей, если задать ещё <b>один</b> вопрос.</li>
+              </ul>
+            </LessonItem>
+            <LessonItem title="Как делают лучшие продавцы" kicker="3 техники из практики команды" icon={<Icon.Trophy />}>
+              <p>Топ-3 сотрудника отделения чаще всего используют:</p>
+              <ul>
+                <li><b>SPIN-вопросы</b> — «Подскажите, как вы сейчас расплачиваетесь за коммунальные?»</li>
+                <li><b>Метод противопоставления</b> — «У нас есть клиенты с таким же сценарием, и они говорят...»</li>
+                <li><b>Закрытие через выбор</b> — «Удобнее оформить сегодня или в следующий визит?»</li>
+              </ul>
+            </LessonItem>
+            <LessonItem title="Мировая практика" kicker="Подход SPIN и его применение в банках" icon={<Icon.Globe />}>
+              <p>Метод SPIN — стандарт корпоративных продаж. В банковских розничных продажах сокращённая версия из 2 вопросов даёт +28% конверсии (исследование Райффайзенбанка, 2024).</p>
+            </LessonItem>
+          </section>
+        </main>
+
+        {aiPanelOpen && (
+          <aside className="s1-aside fade-in">
+            <header className="aside-head">
+              <div className="aside-title">
+                <span className="ai-bubble"><Icon.Brain style={{ color: '#4F46E5' }}/></span>
+                <span>AI-тренер</span>
+                <span className="badge badge-indigo">Момент {activeMoment + 1}</span>
+              </div>
+              <button className="iconbtn" onClick={() => setAiPanelOpen(false)}><Icon.X /></button>
+            </header>
+            <div className="aside-body">
+              <p className="aside-intro">Задавайте вопросы по этому моменту.<br/>Я помогу понять ошибку и подскажу, как было бы лучше.</p>
+              <div className="aichat">
+                {chatHistory.map((msg, i) =>
+                  msg.role === 'user' ? (
+                    <div key={i} className="ai-msg-user">
+                      <div className="ai-bubble-user">{msg.text}</div>
+                      <div className="ai-msg-meta">{msg.time} <Icon.DoubleCheck style={{ color: '#4F46E5' }} /></div>
+                    </div>
+                  ) : msg.kind === 'thinking' ? (
+                    <div key={i} className="ai-msg-ai">
+                      <div className="thinking"><span/><span/><span/></div>
+                    </div>
+                  ) : (
+                    <div key={i} className="ai-msg-ai">
+                      <p>Такое бывает. Важно не убеждать любой ценой, а понять причину и показать ценность именно для него.</p>
+                      <p className="strong">Вот что можно было сказать:</p>
+                      <blockquote className="ai-quote">
+                        <Icon.Quote style={{ color: '#94A3B8', flexShrink: 0, marginTop: 3 }} />
+                        <span>Понимаю, у вас уже есть карта. Подскажите, пожалуйста, а для каких операций вы её чаще всего используете? Возможно, наша карта поможет вам сэкономить время или комиссию.</span>
+                      </blockquote>
+                      <p>Вы переходите от продукта к потребности.</p>
+                      <div className="reactions">
+                        <button className={`react${reaction === 'up' ? ' on up' : ''}`} onClick={() => setReaction('up')}><Icon.ThumbsUp /></button>
+                        <button className={`react${reaction === 'down' ? ' on down' : ''}`} onClick={() => setReaction('down')}><Icon.ThumbsDown /></button>
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+              <div className="popular">
+                <div className="popular-label">Популярные вопросы</div>
+                <div className="popular-chips">
+                  {popularQuestions.map((q) => (
+                    <button key={q} className="chip" onClick={() => sendQuestion(q)}>{q}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <footer className="aside-foot">
+              <div className="input-wrap">
+                <input value={qInput} onChange={(e) => setQInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendQuestion(qInput)} placeholder="Задайте вопрос..."/>
+                <button className="send" onClick={() => sendQuestion(qInput)}><Icon.Send /></button>
+              </div>
+            </footer>
+          </aside>
         )}
-      </AnimatePresence>
+      </div>
+
+      {!aiPanelOpen && (
+        <button className="ai-reopen" onClick={() => setAiPanelOpen(true)}>
+          <Icon.Brain style={{ color: '#fff', width: 20, height: 20 }} />
+          <span>AI-тренер</span>
+        </button>
+      )}
+
+      <div className="actions">
+        <button className="btn btn-ghost" onClick={() => activeMoment > 0 && setActiveMoment((i) => i - 1)} disabled={activeMoment === 0}>
+          <Icon.ArrowLeft /> Предыдущий
+        </button>
+        <button className="btn btn-secondary" onClick={() => router.push(`/${locale}/employee/practice`)}>
+          <Icon.Brain style={{ color: '#4F46E5' }} /> Потренироваться с AI-клиентом
+        </button>
+        <button className="btn btn-primary" onClick={goNext}>
+          {isLast ? 'Перейти к практике' : 'Понял, следующий момент'} <Icon.ArrowRight />
+        </button>
+      </div>
     </div>
   )
 }
