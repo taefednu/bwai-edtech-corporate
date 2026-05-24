@@ -1,5 +1,7 @@
 # Elevate — Grow your people. Grow your profit.
 
+**Live demo:** https://elevate-steel.vercel.app/ru/employee/welcome
+
 AI-powered personalized training platform for bank employees. Every morning, the system analyzes each employee's real conversations, identifies their specific mistakes, and delivers a targeted micro-lesson. Then the employee practices with an AI client that recreates the exact situation where they failed.
 
 ## Problem
