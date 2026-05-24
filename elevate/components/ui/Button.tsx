@@ -7,7 +7,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary';
 }
 
-export default function Button({ children, className = '', variant = 'primary', ...props }: ButtonProps) {
+export default function Button({ children, className = '', variant: _variant = 'primary', ...props }: ButtonProps) {
   return (
     <button
       {...props}
